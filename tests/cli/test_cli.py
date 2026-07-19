@@ -3,7 +3,7 @@ from unittest.mock import patch
 from typer.testing import CliRunner
 
 from ynamazon.cli.cli import cli
-from ynamazon.exceptions import AmazonAuthError
+from ynamazon.exceptions import AmazonAuthError, YnabSetupError
 
 runner = CliRunner()
 
@@ -103,3 +103,14 @@ def test_ynamazon_exit_code_0_on_success(mock_amazon_config, mock_process_transa
     result = runner.invoke(cli, ["ynamazon"])
 
     assert result.exit_code == 0, result.output
+
+
+@patch("ynamazon.cli.cli.process_transactions")
+@patch("ynamazon.cli.cli.AmazonConfig")
+def test_ynamazon_exit_code_2_on_ynab_setup_error(mock_amazon_config, mock_process_transactions):
+    """A misconfigured YNAB setup must not exit 0, or cron alerting never fires."""
+    mock_process_transactions.side_effect = YnabSetupError("Configured payee name not found.")
+
+    result = runner.invoke(cli, ["ynamazon"])
+
+    assert result.exit_code == 2, result.output

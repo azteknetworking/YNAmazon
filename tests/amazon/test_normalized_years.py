@@ -1,4 +1,3 @@
-from datetime import date
 from unittest.mock import patch
 
 from ynamazon.amazon_transactions import AmazonTransactionRetriever

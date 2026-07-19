@@ -133,10 +133,10 @@ def process_transactions(  # noqa: C901
         ynab_trans, _amazon_payee = get_ynab_transactions(
             configuration=ynab_config, budget_id=budget_id
         )
-    except YnabSetupError:
-        console.print("[bold red]No matching Transactions found in YNAB. Exiting.[/]")
-        summary.log_summary()
-        return summary
+    except YnabSetupError as exc:
+        logger.error(f"YNAB setup error: {exc}")
+        console.print(f"[bold red]YNAB setup error: {exc}[/]")
+        raise
 
     console.print("[cyan]Starting search for Amazon transactions...[/]")
     amazon_trans = AmazonTransactionRetriever(
