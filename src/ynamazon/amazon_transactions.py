@@ -16,6 +16,7 @@ from pydantic import AnyUrl, BaseModel, EmailStr, Field, SecretStr, field_valida
 from rich import print as rprint
 from rich.table import Table
 
+from .exceptions import AmazonAuthError
 from .settings import settings
 from .types_pydantic import AmazonItemType
 
@@ -197,10 +198,12 @@ class AmazonTransactionRetriever:
             self._memo["session"] = amazon_session
             return self._memo["session"]
 
+        raise AmazonAuthError("Failed to authenticate with Amazon.")
+
     @classmethod
     def _normalized_years(cls, years: list[str] | None = None) -> list[str]:
         if years is None:
-            return [date.today().year]
+            return [str(date.today().year)]
 
         result: list[str] = []
 

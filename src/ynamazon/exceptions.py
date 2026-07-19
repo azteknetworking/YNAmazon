@@ -14,3 +14,7 @@ class InvalidOpenAIAPIKey(Exception):
 class OpenAIEmptyResponseError(Exception):
     """Raised when OpenAI returns an empty or invalid response."""
     pass
+
+class AmazonAuthError(Exception):
+    """Raised when authentication with Amazon fails."""
+    pass

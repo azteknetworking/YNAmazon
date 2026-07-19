@@ -184,10 +184,10 @@ def ynamazon(
         amazon_config=AmazonConfig(
             username=amazon_user,
             password=amazon_password,
-            force_refresh_amazon=ctx.obj["force_refresh_amazon"],
         ),  # type: ignore[arg-type]
         ynab_config=Configuration(access_token=ynab_api_key),
         budget_id=ynab_budget_id,
+        force_refresh_amazon=ctx.obj["force_refresh_amazon"],
     )
 
 
