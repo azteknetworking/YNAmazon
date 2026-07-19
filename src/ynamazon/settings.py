@@ -1,6 +1,6 @@
 from typing import override
 
-from pydantic import EmailStr, SecretStr, model_validator
+from pydantic import EmailStr, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .exceptions import MissingOpenAIAPIKey
@@ -49,6 +49,19 @@ class Settings(BaseSettings):
     ynab_use_markdown: bool = False
     use_ai_summarization: bool = False
     suppress_partial_order_warning: bool = False
+
+    #: Maximum number of days a YNAB transaction date and an Amazon transaction
+    #: date may differ by and still be considered a match.
+    match_date_tolerance_days: int = 3
+
+    #: Skip all interactive `Confirm.ask` prompts (non-interactive/cron mode).
+    assume_yes: bool = Field(default=False, validation_alias="YNA_ASSUME_YES")
+
+    #: Run the full pipeline and report planned changes, but write nothing to YNAB.
+    dry_run: bool = Field(default=False, validation_alias="YNA_DRY_RUN")
+
+    #: Optional path to also log to a file, in addition to stderr.
+    log_file: str | None = Field(default=None, validation_alias="YNA_LOG_FILE")
 
     @model_validator(mode="after")
     def validate_settings(self) -> "Settings":
