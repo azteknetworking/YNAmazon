@@ -194,7 +194,10 @@ def process_transactions(  # noqa: C901
 
         summary.matched += 1
 
-        if ynab_tran.memo:
+        # Defensive rule for non-interactive runs only: never overwrite an existing
+        # memo without a human in the loop. Interactive mode keeps the original
+        # behavior of prompting the user via the memo-update Confirm.ask below.
+        if assume_yes and ynab_tran.memo:
             logger.warning(
                 "Skipping transaction: YNAB transaction already has a memo "
                 f"(never overwriting an existing memo); ynab_transaction_id={ynab_tran.id}"

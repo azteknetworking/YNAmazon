@@ -203,6 +203,25 @@ class TestExistingMemoSkip:
         assert summary.matched == 1
         assert summary.updated == 0
 
+    def test_transaction_with_existing_memo_still_prompts_in_interactive_mode(self):
+        """Without --yes, the existing-memo defensive skip must not apply.
+
+        The original behavior of prompting the user via Confirm.ask is preserved.
+        """
+        ynab_tran = make_ynab_tran(
+            var_date=TODAY, amount_decimal=10.00, memo="already has a memo"
+        )
+        amazon_tran = make_amazon_tran(completed_date=TODAY, transaction_total=10.00)
+
+        summary, mock_update, mock_confirm = _run(
+            ynab_tran, amazon_tran, assume_yes=False, confirm_side_effect=[True]
+        )
+
+        mock_confirm.ask.assert_called_once()
+        mock_update.assert_called_once()
+        assert summary.matched == 1
+        assert summary.updated == 1
+
 
 class TestNoMatch:
     def test_no_amazon_match_is_counted(self):
