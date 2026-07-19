@@ -1,14 +1,16 @@
 # ruff: noqa: D212, D415
 from typing import Annotated
 
+from loguru import logger
 from rich import print as rprint
 from rich.console import Console
 from rich.table import Table
-from typer import Argument, Context, Option, Typer
+from typer import Argument, Context, Exit, Option, Typer
 from typer import run as typer_run
 from ynab.configuration import Configuration
 
 from ynamazon.amazon_transactions import AmazonConfig, AmazonTransactionRetriever
+from ynamazon.exceptions import AmazonAuthError
 from ynamazon.main import process_transactions
 from ynamazon.settings import settings
 from ynamazon.ynab_transactions import get_ynab_transactions
@@ -17,6 +19,11 @@ from . import utils
 
 cli = Typer(rich_markup_mode="rich")
 cli.add_typer(utils.app, name="utils", help="[bold cyan]Utility commands[/]")
+
+# Process exit codes for cron/alerting to key off of.
+EXIT_CODE_SUCCESS = 0
+EXIT_CODE_AUTH_FAILURE = 1
+EXIT_CODE_OTHER_ERROR = 2
 
 
 @cli.command("print-ynab")
@@ -171,6 +178,24 @@ def ynamazon(
             is_flag=True,
         ),
     ] = False,
+    assume_yes: Annotated[
+        bool,
+        Option(
+            "--yes",
+            help="Assume 'yes' to all prompts, for non-interactive/cron use. "
+            "Also settable via env YNA_ASSUME_YES.",
+            is_flag=True,
+        ),
+    ] = False,
+    dry_run: Annotated[
+        bool,
+        Option(
+            "--dry-run",
+            help="Run the full pipeline and report planned changes, but write nothing to YNAB. "
+            "Also settable via env YNA_DRY_RUN.",
+            is_flag=True,
+        ),
+    ] = False,
 ) -> None:
     """
     [bold cyan](Default) Match YNAB transactions to Amazon Transactions and optionally update YNAB Memos.[/]
@@ -180,15 +205,24 @@ def ynamazon(
     # Store the flag in the Typer context for use in commands
     ctx.obj = {"force_refresh_amazon": force_refresh_amazon}
 
-    process_transactions(
-        amazon_config=AmazonConfig(
-            username=amazon_user,
-            password=amazon_password,
-        ),  # type: ignore[arg-type]
-        ynab_config=Configuration(access_token=ynab_api_key),
-        budget_id=ynab_budget_id,
-        force_refresh_amazon=ctx.obj["force_refresh_amazon"],
-    )
+    try:
+        process_transactions(
+            amazon_config=AmazonConfig(
+                username=amazon_user,
+                password=amazon_password,
+            ),  # type: ignore[arg-type]
+            ynab_config=Configuration(access_token=ynab_api_key),
+            budget_id=ynab_budget_id,
+            force_refresh_amazon=ctx.obj["force_refresh_amazon"],
+            assume_yes=assume_yes or None,
+            dry_run=dry_run or None,
+        )
+    except AmazonAuthError as exc:
+        logger.error(f"Amazon authentication failed: {exc}")
+        raise Exit(code=EXIT_CODE_AUTH_FAILURE) from exc
+    except Exception as exc:
+        logger.error(f"Unexpected error while processing transactions: {exc}")
+        raise Exit(code=EXIT_CODE_OTHER_ERROR) from exc
 
 
 @cli.callback(invoke_without_command=True)
