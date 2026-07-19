@@ -189,6 +189,25 @@ class TestDryRun:
         mock_update.assert_not_called()
         assert summary.updated == 1
 
+    def test_dry_run_shows_planned_flag_change(self, capsys):
+        ynab_tran = make_ynab_tran(var_date=TODAY, amount_decimal=10.00)
+        amazon_tran = make_amazon_tran(completed_date=TODAY, transaction_total=10.00)
+
+        with patch("ynamazon.main.settings") as mock_settings:
+            mock_settings.assume_yes = False
+            mock_settings.dry_run = False
+            mock_settings.match_date_tolerance_days = 3
+            mock_settings.yna_processed_flag_color = "green"
+            mock_settings.log_file = None
+            summary, mock_update, mock_confirm = _run(
+                ynab_tran, amazon_tran, assume_yes=True, dry_run=True
+            )
+
+        mock_update.assert_not_called()
+        captured = capsys.readouterr()
+        assert "green" in captured.out
+        assert "flag" in captured.out.lower()
+
 
 class TestExistingMemoSkip:
     def test_transaction_with_existing_memo_is_skipped(self):

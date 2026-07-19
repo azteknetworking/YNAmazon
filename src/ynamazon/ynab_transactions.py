@@ -14,6 +14,7 @@ from ynab.models.existing_transaction import ExistingTransaction
 from ynab.models.hybrid_transaction import HybridTransaction
 from ynab.models.payee import Payee
 from ynab.models.put_transaction_wrapper import PutTransactionWrapper
+from ynab.models.transaction_flag_color import TransactionFlagColor
 
 from ynamazon.base import ListRootModel
 from ynamazon.exceptions import YnabSetupError
@@ -134,6 +135,11 @@ def get_ynab_transactions(
 ) -> tuple[TempYnabTransactions, "Payee"]:
     """Returns a tuple of YNAB transactions and the payee.
 
+    Selection is a client-side filter (the YNAB API cannot query by flag): a
+    transaction is selectable iff its payee name equals `settings.ynab_payee_name`
+    AND its `flag_color` is null. Transactions already flagged (any color) are
+    considered already processed and excluded.
+
     Args:
         configuration (Configuration | None): The YNAB API configuration.
         budget_id (str | None): The budget ID.
@@ -142,7 +148,7 @@ def get_ynab_transactions(
         tuple[list[HybridTransaction], Payee] | None: A tuple of YNAB transactions and the payee.
 
     Raises:
-        YnabSetupError: If the payees are not found in YNAB.
+        YnabSetupError: If the payee is not found in YNAB.
     """
     configuration = configuration or default_configuration
     budget_id = budget_id or my_budget_id.get_secret_value()
@@ -150,39 +156,39 @@ def get_ynab_transactions(
     payees = Payees.get_by_budget(configuration=configuration, budget_id=budget_id)
 
     rprint("Finding payees...")
-    amazon_needs_memo_payee = payees.get_named_payee(settings.ynab_payee_name_to_be_processed)
-    amazon_with_memo_payee = payees.get_named_payee(settings.ynab_payee_name_processing_completed)
-    if amazon_needs_memo_payee is None:
-        raise YnabSetupError(
-            f"Payee '{settings.ynab_payee_name_to_be_processed}' not found in YNAB."
-        )
-    if amazon_with_memo_payee is None:
-        raise YnabSetupError(
-            f"Payee '{settings.ynab_payee_name_processing_completed}' not found in YNAB."
-        )
+    amazon_payee = payees.get_named_payee(settings.ynab_payee_name)
+    if amazon_payee is None:
+        raise YnabSetupError(f"Payee '{settings.ynab_payee_name}' not found in YNAB.")
 
     ynab_transactions = TempYnabTransactions.get_by_payee(
-        amazon_needs_memo_payee, configuration=configuration, budget_id=budget_id
+        amazon_payee, configuration=configuration, budget_id=budget_id
     )
 
-    ynab_transactions.filter(lambda t: not t.approved)
+    ynab_transactions.filter(
+        lambda t: not t.approved
+        and t.payee_name == settings.ynab_payee_name
+        and t.flag_color is None
+    )
 
-    return ynab_transactions, amazon_with_memo_payee
+    return ynab_transactions, amazon_payee
 
 
 def update_ynab_transaction(
     transaction: "HybridTransaction",
     memo: str,
-    payee_id: str,
     configuration: Union[Configuration, None] = None,
     budget_id: Union[str, None] = None,
 ) -> None:
-    """Updates a YNAB transaction with the given memo and payee ID.
+    """Updates a YNAB transaction with the given memo, flagging it as processed.
+
+    Write scope is memo + flag_color only: the payee is never changed. Marking
+    a transaction "processed" is done by setting `flag_color` to
+    `settings.yna_processed_flag_color` in the same update as the memo write,
+    replacing the old payee-flip mechanism.
 
     Args:
         transaction (HybridTransaction): The transaction to update.
         memo (str): The memo to set.
-        payee_id (str): The payee ID to set.
         configuration (Configuration | None): The YNAB API configuration.
         budget_id (str | None): The budget ID.
     """
@@ -221,7 +227,7 @@ def update_ynab_transaction(
         memo_str = f"{header}{middle_content}\n{url_line}"
 
     data.transaction.memo = memo_str
-    data.transaction.payee_id = payee_id
+    data.transaction.flag_color = TransactionFlagColor(settings.yna_processed_flag_color)
     with ApiClient(configuration=configuration) as api_client:
         _ = TransactionsApi(api_client=api_client).update_transaction(
             budget_id=budget_id, transaction_id=transaction.id, data=data

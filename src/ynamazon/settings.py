@@ -44,8 +44,22 @@ class Settings(BaseSettings):
     amazon_password: SecretStr
     openai_api_key: SecretApiKey | None = None
 
+    #: Kept for backward compatibility with existing .env files. No longer used
+    #: for selection or completion; superseded by `ynab_payee_name` and the
+    #: flag-based marker (`yna_processed_flag_color`).
     ynab_payee_name_to_be_processed: str = "Amazon - Needs Memo"
     ynab_payee_name_processing_completed: str = "Amazon"
+
+    #: Name of the YNAB payee to select for Amazon transaction memo matching.
+    #: A transaction is selectable iff its payee name equals this value AND
+    #: its flag_color is null.
+    ynab_payee_name: str = "Amazon"
+
+    #: Flag color set on a YNAB transaction's flag_color field once its memo
+    #: has been written. This is the sole "processed" marker; unlike the old
+    #: payee-flip mechanism, the payee itself is never changed.
+    yna_processed_flag_color: str = "green"
+
     ynab_use_markdown: bool = False
     use_ai_summarization: bool = False
     suppress_partial_order_warning: bool = False

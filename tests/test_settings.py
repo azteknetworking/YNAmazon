@@ -55,6 +55,36 @@ def test_log_file_env_var_is_yna_log_file():
     assert settings.log_file == "/var/log/ynamazon.log"
 
 
+def test_ynab_payee_name_defaults_to_amazon():
+    settings = _build_settings()
+    assert settings.ynab_payee_name == "Amazon"
+
+
+def test_ynab_payee_name_env_var_override():
+    settings = _build_settings(YNAB_PAYEE_NAME="Amazon.com")
+    assert settings.ynab_payee_name == "Amazon.com"
+
+
+def test_yna_processed_flag_color_defaults_to_green():
+    settings = _build_settings()
+    assert settings.yna_processed_flag_color == "green"
+
+
+def test_yna_processed_flag_color_env_var_override():
+    settings = _build_settings(YNA_PROCESSED_FLAG_COLOR="blue")
+    assert settings.yna_processed_flag_color == "blue"
+
+
+def test_old_payee_flip_settings_are_still_accepted():
+    """Old payee-flip env vars must still parse without error (legacy .env files)."""
+    settings = _build_settings(
+        YNAB_PAYEE_NAME_TO_BE_PROCESSED="Amazon - Needs Memo",
+        YNAB_PAYEE_NAME_PROCESSING_COMPLETED="Amazon",
+    )
+    assert settings.ynab_payee_name_to_be_processed == "Amazon - Needs Memo"
+    assert settings.ynab_payee_name_processing_completed == "Amazon"
+
+
 def test_process_summary_log_format(capsys):
     """The end-of-run summary line must match `matched=N updated=N skipped_no_match=N skipped_date=N`."""
     import io

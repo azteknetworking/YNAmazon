@@ -130,7 +130,7 @@ def process_transactions(  # noqa: C901
     summary = ProcessSummary()
 
     try:
-        ynab_trans, amazon_with_memo_payee = get_ynab_transactions(
+        ynab_trans, _amazon_payee = get_ynab_transactions(
             configuration=ynab_config, budget_id=budget_id
         )
     except YnabSetupError:
@@ -249,14 +249,16 @@ def process_transactions(  # noqa: C901
         summary.updated += 1
 
         if dry_run:
-            console.print("[cyan]Dry run: would update YNAB transaction memo (no write performed).[/]")
+            console.print(
+                "[cyan]Dry run: would update YNAB transaction memo and set "
+                f"flag_color={settings.yna_processed_flag_color} (no write performed).[/]"
+            )
             console.print(str(memo))
         else:
             console.print("[green]Updating YNAB transaction memo...[/]")
             update_ynab_transaction(
                 transaction=ynab_tran,
                 memo=memo,
-                payee_id=amazon_with_memo_payee.id,
             )
         console.print("\n\n")
 
