@@ -10,7 +10,8 @@ from amazonorders.session import AmazonSession
 from faker import Faker
 
 from ynamazon.amazon_transactions import (  # type: ignore[import-untyped]
-    _fetch_amazon_order_history,
+    AmazonConfig,
+    AmazonTransactionRetriever,
 )
 
 if TYPE_CHECKING:
@@ -89,8 +90,23 @@ def side_effect(year, *, mock_orders: list[Order]) -> Order:
     return []
 
 
+def _build_retriever(
+    mock_session: AmazonSession, order_years: list[str] | None = None
+) -> AmazonTransactionRetriever:
+    """Build a retriever whose AmazonConfig hands back `mock_session`.
+
+    `AmazonTransactionRetriever._amazon_orders()` (an instance method) replaced the
+    old standalone `_fetch_amazon_order_history(session, years)` function these tests
+    used to target; this helper adapts the existing test fixtures to the current API.
+    """
+    amazon_config = MagicMock(spec=AmazonConfig)
+    amazon_config.amazon_session.return_value = mock_session
+
+    return AmazonTransactionRetriever(amazon_config=amazon_config, order_years=order_years)
+
+
 @patch("ynamazon.amazon_transactions.AmazonOrders")
-def test_fetch_amazon_order_history_with_years(
+def test_amazon_orders_with_years(
     mock_amazon_orders: "AmazonOrders",
     mock_session: AmazonSession,
     mock_orders: list[Order],
@@ -98,7 +114,8 @@ def test_fetch_amazon_order_history_with_years(
     side_effect_year = functools.partial(side_effect, mock_orders=mock_orders)
     mock_amazon_orders.return_value.get_order_history.side_effect = side_effect_year
 
-    result = _fetch_amazon_order_history(session=mock_session, years=[2022, 2023])
+    retriever = _build_retriever(mock_session, order_years=["2022", "2023"])
+    result = retriever._amazon_orders()
 
     assert len(result) == 2
     assert result[0].order_number == "123"
@@ -110,7 +127,7 @@ def test_fetch_amazon_order_history_with_years(
 @patch(
     "ynamazon.amazon_transactions.AmazonOrders",
 )
-def test_fetch_amazon_order_history_no_years(
+def test_amazon_orders_no_years(
     mock_amazon_orders: "AmazonOrders",
     mock_session: AmazonSession,
     mock_orders: list[Order],
@@ -122,7 +139,8 @@ def test_fetch_amazon_order_history_no_years(
 
     with patch("ynamazon.amazon_transactions.date", autospec=True) as mock_date:
         mock_date.today.return_value.year = mock_current_year
-        result = _fetch_amazon_order_history(session=mock_session)
+        retriever = _build_retriever(mock_session, order_years=None)
+        result = retriever._amazon_orders()
 
     assert len(result) == 1
     assert result[0].order_number == "456"
@@ -131,18 +149,20 @@ def test_fetch_amazon_order_history_no_years(
     )
 
 
-def test_fetch_amazon_order_history_unauthenticated_session():
-    session = MagicMock(spec=AmazonSession)
-    session.is_authenticated = False
-
-    with pytest.raises(ValueError, match="Session must be authenticated."):
-        _fetch_amazon_order_history(session=session)
+# NOTE: the old `test_fetch_amazon_order_history_unauthenticated_session` test targeted
+# a standalone `_fetch_amazon_order_history(session, ...)` function that took a
+# pre-built session and raised `ValueError("Session must be authenticated.")` itself.
+# That function no longer exists: authentication is now validated inside
+# `AmazonTransactionRetriever._session()`, which raises `AmazonAuthError` instead (see
+# `tests/amazon/test_session_auth.py::test_session_raises_auth_error_when_not_authenticated`).
+# Deleted here as genuinely obsolete rather than adapted, since the behavior it checked
+# now lives entirely in that other test.
 
 
 @patch(
     "ynamazon.amazon_transactions.AmazonOrders",
 )
-def test_fetch_amazon_order_history_several_items(
+def test_amazon_orders_several_items(
     mock_amazon_orders: "AmazonOrders",
     mock_amazon_many_items: Order,
     mock_session: AmazonSession,
@@ -151,7 +171,8 @@ def test_fetch_amazon_order_history_several_items(
         mock_amazon_many_items
     ]
 
-    result = _fetch_amazon_order_history(session=mock_session, years=[2023])
+    retriever = _build_retriever(mock_session, order_years=["2023"])
+    result = retriever._amazon_orders()
 
     assert len(result) == 1
     assert len(result[0].items) == 5
